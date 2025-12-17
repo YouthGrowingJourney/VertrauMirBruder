@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Business Idea Hub Pro+</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen text-gray-900">
+
+<header class="bg-white/80 backdrop-blur shadow sticky top-0 z-40">
+  <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+    <div>
+      <h1 class="text-2xl font-extrabold">Business Idea Hub Pro+</h1>
+      <p class="text-xs text-gray-500">Ideen → Konzepte → Umsetzung</p>
+    </div>
+    <button onclick="openCreate()" class="px-4 py-2 bg-yellow-300 hover:bg-yellow-400 rounded font-semibold">+ Neue Idee</button>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto p-6 grid grid-cols-12 gap-6">
+
+<aside class="col-span-3 space-y-6">
+  <div class="bg-white rounded-xl shadow p-4">
+    <input id="search" oninput="render()" placeholder="🔍 Suche" class="w-full border rounded px-3 py-2">
+    <select id="filterStatus" onchange="render()" class="w-full border rounded px-2 py-1 mt-3">
+      <option value="">Alle Status</option>
+      <option>Idee</option><option>Validierung</option><option>MVP</option><option>Launch</option>
+    </select>
+  </div>
+
+  <div class="bg-white rounded-xl shadow p-4 text-sm">
+    <h3 class="font-semibold">📊 Übersicht</h3>
+    <div class="mt-2 text-gray-600">
+      Ideen: <strong id="statIdeas">0</strong><br>
+      Ø Potenzial: <strong id="statScore">0</strong>
+    </div>
+  </div>
+</aside>
+
+<section class="col-span-9">
+  <div id="grid" class="grid grid-cols-3 gap-5"></div>
+</section>
+
+</main>
+
+<!-- CREATE / DETAIL MODAL -->
+<div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-2xl w-full max-w-4xl p-6 overflow-y-auto max-h-[90vh]">
+    <h2 class="text-xl font-bold" id="modalTitle">Neue Idee</h2>
+
+    <div class="mt-4 grid grid-cols-2 gap-4">
+      <input id="title" placeholder="Titel" class="border rounded px-3 py-2 col-span-2">
+      <textarea id="desc" rows="4" placeholder="Beschreibung" class="border rounded px-3 py-2 col-span-2"></textarea>
+      <input id="category" placeholder="Kategorie" class="border rounded px-3 py-2">
+      <select id="status" class="border rounded px-3 py-2"><option>Idee</option><option>Validierung</option><option>MVP</option><option>Launch</option></select>
+      <input id="tags" placeholder="Tags (,)" class="border rounded px-3 py-2 col-span-2">
+
+      <!-- Bewertung -->
+      <div class="col-span-2">
+        <h4 class="font-semibold mb-2">📈 Bewertung</h4>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="scorePotential" type="number" min="1" max="10" placeholder="Potenzial (1-10)" class="border rounded px-3 py-2">
+          <input id="scoreEffort" type="number" min="1" max="10" placeholder="Aufwand (1-10)" class="border rounded px-3 py-2">
+          <input id="scoreRisk" type="number" min="1" max="10" placeholder="Risiko (1-10)" class="border rounded px-3 py-2">
+        </div>
+      </div>
+
+      <!-- Dateien -->
+      <div class="col-span-2">
+        <h4 class="font-semibold mb-2">📎 Konzeptpläne</h4>
+        <input type="file" multiple onchange="addFiles(event)">
+        <div id="fileList" class="mt-2 text-sm text-gray-600"></div>
+      </div>
+
+      <!-- Kommentare -->
+      <div class="col-span-2">
+        <h4 class="font-semibold mb-2">💬 Kommentare</h4>
+        <div id="comments" class="space-y-2"></div>
+        <textarea id="newComment" rows="2" placeholder="Kommentar hinzufügen" class="border rounded px-3 py-2 w-full mt-2"></textarea>
+        <button onclick="addComment()" class="mt-2 px-3 py-1 border rounded">Kommentar</button>
+      </div>
+    </div>
+
+    <div class="mt-6 flex justify-end gap-2">
+      <button onclick="closeModal()" class="px-4 py-2 border rounded">Schließen</button>
+      <button onclick="saveIdea()" class="px-4 py-2 bg-yellow-300 rounded font-semibold">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let ideas = JSON.parse(localStorage.getItem('ideaHubProPlus')) || [];
+let activeId = null;
+
+render();
+
+function openCreate(){ activeId=null; resetModal(); openModal(); }
+
+function saveIdea(){
+  const idea={
+    id: activeId||Date.now(),
+    title:title.value,
+    desc:desc.value,
+    category:category.value||'Allgemein',
+    status:status.value,
+    tags:tags.value.split(',').map(t=>t.trim()).filter(Boolean),
+    scores:{ p:+scorePotential.value||0, e:+scoreEffort.value||0, r:+scoreRisk.value||0 },
+    files:window.tmpFiles||[],
+    comments:window.tmpComments||[],
+    created:new Date().toISOString()
+  };
+  if(activeId) ideas=ideas.map(i=>i.id===activeId?idea:i); else ideas.unshift(idea);
+  persist(); closeModal(); render();
+}
+
+function render(){
+  grid.innerHTML='';
+  const q=search.value.toLowerCase();
+  const s=filterStatus.value;
+  ideas.filter(i=>(!s||i.status===s)&&(!q||(i.title+i.desc).toLowerCase().includes(q)))
+    .forEach(i=>{
+      const avg=((i.scores.p+i.scores.e+i.scores.r)/3).toFixed(1);
+      const d=document.createElement('div');
+      d.className='bg-white rounded-xl shadow p-4 hover:shadow-lg transition cursor-pointer';
+      d.onclick=()=>openDetail(i.id);
+      d.innerHTML=`<h3 class='font-bold'>${i.title}</h3>
+      <p class='text-sm text-gray-600 mt-1'>${i.desc.slice(0,120)}...</p>
+      <div class='mt-2 text-xs'>Status: <strong>${i.status}</strong></div>
+      <div class='mt-2 text-xs'>Score Ø: <strong>${avg}</strong></div>`;
+      grid.appendChild(d);
+    });
+
+  statIdeas.textContent=ideas.length;
+  statScore.textContent=(ideas.reduce((a,i)=>a+(i.scores.p||0),0)/Math.max(ideas.length,1)).toFixed(1);
+}
+
+function openDetail(id){
+  const i=ideas.find(x=>x.id===id); activeId=id; resetModal(); openModal();
+  title.value=i.title; desc.value=i.desc; category.value=i.category; status.value=i.status; tags.value=i.tags.join(', ');
+  scorePotential.value=i.scores.p; scoreEffort.value=i.scores.e; scoreRisk.value=i.scores.r;
+  window.tmpFiles=[...i.files]; window.tmpComments=[...i.comments]; renderFiles(); renderComments();
+}
+
+function addFiles(e){ window.tmpFiles=window.tmpFiles||[]; [...e.target.files].forEach(f=>window.tmpFiles.push({name:f.name,size:f.size})); renderFiles(); }
+function renderFiles(){ fileList.innerHTML=(window.tmpFiles||[]).map(f=>`📄 ${f.name} (${Math.round(f.size/1024)} KB)`).join('<br>'); }
+
+function addComment(){ window.tmpComments=window.tmpComments||[]; if(!newComment.value)return; window.tmpComments.push({text:newComment.value,at:new Date().toLocaleString()}); newComment.value=''; renderComments(); }
+function renderComments(){ comments.innerHTML=(window.tmpComments||[]).map(c=>`<div class='text-sm bg-gray-100 p-2 rounded'>${c.text}<div class='text-xs text-gray-500'>${c.at}</div></div>`).join(''); }
+
+function openModal(){ modal.classList.remove('hidden'); modal.classList.add('flex'); }
+function closeModal(){ modal.classList.add('hidden'); modal.classList.remove('flex'); }
+function resetModal(){ title.value=desc.value=category.value=tags.value=''; scorePotential.value=scoreEffort.value=scoreRisk.value=''; window.tmpFiles=[]; window.tmpComments=[]; fileList.innerHTML=''; comments.innerHTML=''; }
+function persist(){ localStorage.setItem('ideaHubProPlus',JSON.stringify(ideas)); }
+</script>
+
+</body>
+</html>
